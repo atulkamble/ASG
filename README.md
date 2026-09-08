@@ -36,17 +36,7 @@ I used your teaching sequence:
 ### Mermaid preview/code
 
 ```mermaid
-flowchart LR
-    U[Users / Traffic] --> ASG[EC2 Auto Scaling Group]
-    LT[Launch Template<br>AMI + Instance Type + SG + User Data] --> ASG
 
-    ASG --> EC2A[EC2 Instance<br>AZ-A]
-    ASG --> EC2B[EC2 Instance<br>AZ-B]
-
-    CW[CloudWatch Metric<br>Example: Avg CPU] --> POL[Target Tracking Policy]
-    POL --> ASG
-
-    ASG --> CAP[Capacity<br>Min 1 | Desired 2 | Max 4]
 ```
 
 The **GitHub project ZIP** includes both **AWS Console practice and AWS CLI commands**, Launch Template creation, ASG creation with `Min=1 / Desired=2 / Max=4`, CPU target-tracking policy, scaling test, verification, and cleanup commands.
