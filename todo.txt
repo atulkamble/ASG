@@ -1,0 +1,19 @@
+AWS Auto Scaling - To-Do List
+
+1. Understand EC2 Auto Scaling: automatically add/remove EC2 instances based on demand.
+2. Confirm a VPC with at least two subnets is available.
+3. Create or select a Security Group allowing HTTP (80) and SSH (22) if needed.
+4. Create an EC2 Launch Template using Amazon Linux.
+5. Add User Data to install Apache and create a simple web page.
+6. Create an Auto Scaling Group (ASG) using the Launch Template.
+7. Select at least two subnets / Availability Zones.
+8. Set Minimum capacity = 1, Desired capacity = 2, Maximum capacity = 4.
+9. Verify the ASG launches the desired EC2 instances.
+10. Open an instance public IP and verify the web page, if public access is configured.
+11. Add a Target Tracking scaling policy, for example Average CPU = 50%.
+12. Generate CPU load on an instance for a scaling test.
+13. Observe Activity history, instance count, and CloudWatch metrics.
+14. Stop the load and observe scale-in behavior after cooldown/stabilization.
+15. Delete the Auto Scaling Group and Launch Template after practice.
+
+Key idea: Launch Template = how to create an instance; Auto Scaling Group = how many instances to maintain.
