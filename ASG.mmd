@@ -1,8 +1,0 @@
-flowchart TD
-    LT["Launch template"] --> ASG["Auto Scaling group"]
-    ASG --> A["EC2 in Availability Zone A"]
-    ASG --> B["EC2 in Availability Zone B"]
-    A --> CW["CloudWatch group CPU average"]
-    B --> CW
-    CW --> P["Scaling policy"]
-    P -->|"Adjusts desired capacity"| ASG

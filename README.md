@@ -19,7 +19,16 @@ The lab starts at **2 instances** and can scale between **1 and 4**.
 | Desired | 2 | Initial number of instances the group aims to run |
 | Maximum | 4 | Highest desired capacity the policy can set |
 
-[View the architecture diagram](ASG.mmd)
+```mermaid
+flowchart TD
+    LT["Launch template"] --> ASG["Auto Scaling group"]
+    ASG --> A["EC2 in Availability Zone A"]
+    ASG --> B["EC2 in Availability Zone B"]
+    A --> CW["CloudWatch group CPU average"]
+    B --> CW
+    CW --> P["Scaling policy"]
+    P -->|"Adjusts desired capacity"| ASG
+```
 
 ## 1. Prepare the network
 
@@ -35,7 +44,7 @@ Use one AWS Region and two public subnets in different Availability Zones in the
    | Example | User data |
    | --- | --- |
    | Basic EC2 scaling | Leave it blank. Use SSH to generate CPU load. |
-   | Apache web server | Paste [user-data.sh](user-data.sh). Apache serves a page with the instance hostname. |
+   | Apache web server | In **Advanced details → User data**, paste [user-data.sh](user-data.sh). Apache serves a page with the instance hostname. |
 
 ## 3. Create the Auto Scaling group
 
@@ -56,7 +65,8 @@ Use one AWS Region and two public subnets in different Availability Zones in the
 SSH to each currently running instance as `ec2-user`. Run the following on each instance to use all its vCPUs for up to ten minutes.
 
 ```bash
-for ((worker = 0; worker < $(nproc); worker++)); do
+cpu_count=$(nproc)
+for ((worker = 0; worker < cpu_count; worker++)); do
   timeout 10m yes > /dev/null &
 done
 wait
