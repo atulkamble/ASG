@@ -1,68 +1,56 @@
-# Amazon EC2 Auto Scaling Lab
+# Amazon EC2 Auto Scaling (ASG)
 
-Launch two EC2 instances across two Availability Zones, then use CPU load to see the group add and remove instances.
+An Auto Scaling group manages a fleet of EC2 instances. It replaces unhealthy instances and can add or remove instances as demand changes.
 
-## What to know first
+**Example:** A website starts with two servers. When traffic increases and average CPU stays high, the group can add servers. When traffic drops, it can remove servers to reduce cost.
 
-| Term | Meaning |
+## Key concepts
+
+| Concept | What it means |
 | --- | --- |
-| Launch template | A versioned set of EC2 settings, including the AMI, instance type, security group, and startup script. |
-| Auto Scaling group (ASG) | Manages where instances run, replaces unhealthy instances, and works to maintain the desired capacity. |
-| Scaling policy | Changes the desired capacity in response to a metric such as average CPU utilization. |
+| Launch template | The settings for each new EC2 instance, such as the AMI, instance type, security group, and startup script. |
+| Auto Scaling group | Chooses where to launch instances and maintains the group's desired capacity. |
+| Scaling policy | Changes desired capacity based on a metric, such as average CPU utilization. |
 | Scale out / scale in | Add instances / remove instances. |
+| Health check | Detects an unhealthy instance so the group can replace it. |
 
-The lab starts at **2 instances** and can scale between **1 and 4**.
+### Minimum, desired, and maximum capacity
 
-| Capacity | Lab value | Meaning |
+| Setting | Lab value | What it controls |
 | --- | ---: | --- |
-| Minimum | 1 | Lowest desired capacity the policy can set |
-| Desired | 2 | Initial number of instances the group aims to run |
-| Maximum | 4 | Highest desired capacity the policy can set |
+| Minimum | 1 | How far the group can scale in |
+| Desired | 2 | How many instances the group currently aims to run |
+| Maximum | 4 | How far the group can scale out |
 
-```mermaid
-flowchart TD
-    LT["Launch template"] --> ASG["Auto Scaling group"]
-    ASG --> A["EC2 in Availability Zone A"]
-    ASG --> B["EC2 in Availability Zone B"]
-    A --> CW["CloudWatch group CPU average"]
-    B --> CW
-    CW --> P["Scaling policy"]
-    P -->|"Adjusts desired capacity"| ASG
-```
+If demand rises, a scaling policy might change desired capacity from **2 to 3**. If an instance fails while desired capacity is **2**, the group replaces it and still aims for **2**.
 
-## 1. Prepare the network
+## Console lab
 
-Use one AWS Region and two public subnets in different Availability Zones in the same VPC. For this lab, each subnet needs a route to an internet gateway and **auto-assign public IPv4** enabled. Select a security group that allows outbound access for package installation. Allow inbound SSH (TCP 22) from your public IP for the CPU test. For Apache, also allow HTTP (TCP 80) from your public IP. Have an EC2 key pair ready.
+### 1. Create a launch template
 
-## 2. Create the launch template
+Use one AWS Region and a VPC with two public subnets in different Availability Zones. For direct HTTP and SSH access, use subnets with an internet gateway route and public IPv4 auto-assignment. Have a key pair and a security group that allows inbound TCP **22** and **80** from your public IP, plus outbound access to install Apache.
 
-1. In the EC2 console, open **Launch Templates → Create launch template**. Name it `asg-lab-lt`.
-2. Choose **Amazon Linux 2023 (64-bit x86)** and **t3.micro**. Select your key pair and security group. Leave the subnet unset so the ASG can use both subnets.
-3. In **Advanced details**, enable **Detailed CloudWatch monitoring** for one-minute CPU metrics.
-4. Pick one example below, then choose **Create launch template**.
+1. Open **EC2 → Launch Templates → Create launch template**. Name it `asg-lab-lt`.
+2. Choose **Amazon Linux 2023 (64-bit x86)** and **t3.micro**. Select the key pair and security group. Choose the subnets later, when you create the ASG.
+3. Under **Advanced details**, enable **Detailed CloudWatch monitoring** for one-minute CPU metrics. Paste [user-data.sh](user-data.sh) into **User data** to install Apache and display the instance hostname. For a CPU-only lab, leave user data blank.
+4. Choose **Create launch template**.
 
-   | Example | User data |
-   | --- | --- |
-   | Basic EC2 scaling | Leave it blank. Use SSH to generate CPU load. |
-   | Apache web server | In **Advanced details → User data**, paste [user-data.sh](user-data.sh). Apache serves a page with the instance hostname. |
+### 2. Create the Auto Scaling group
 
-## 3. Create the Auto Scaling group
+1. Open **EC2 → Auto Scaling Groups → Create Auto Scaling group**. Name it `asg-lab` and select version **1** of `asg-lab-lt`.
+2. Select the VPC and two subnets. Skip the load balancer and keep EC2 health checks.
+3. Set **minimum 1**, **desired 2**, and **maximum 4**. Create the group.
+4. Under **Instance management**, wait for both instances to show `InService`. If you used the Apache script, open each instance's public IP over HTTP.
 
-1. In EC2, open **Auto Scaling Groups → Create Auto Scaling group**.
-2. Name the group `asg-lab`. Select `asg-lab-lt` and choose **version 1**.
-3. Select your VPC and both subnets. Continue with EC2 health checks and skip load balancer setup.
-4. Set **Desired capacity** to **2**, **Min desired capacity** to **1**, and **Max desired capacity** to **4**. Leave automatic scaling off for now. Set **Default instance warmup** to **120 seconds** as a starting point for this lab.
-5. Review and create the group. Under **Instance management**, wait for two instances to show `InService`. For Apache, open `http://PUBLIC_IP` for each instance after startup. If the page fails, check `/var/log/cloud-init-output.log` on the instance.
+### 3. Add a scaling policy
 
-## 4. Add a CPU target tracking policy
+1. In the group, open **Automatic scaling → Dynamic scaling policies → Create dynamic scaling policy**.
+2. Choose **Target tracking scaling**, select **Average CPU utilization**, and set the target to **50**.
+3. Leave **Disable scale in** unchecked and create the policy. The same policy can add or remove instances.
 
-1. Select `asg-lab` and open **Automatic scaling → Dynamic scaling policies → Create dynamic scaling policy**.
-2. Choose **Target tracking scaling**. Name the policy `cpu-50`, select **Average CPU utilization**, and set the target to **50**.
-3. Leave **Disable scale in** unchecked and choose **Create**. The policy can increase and decrease desired capacity. AWS manages the CloudWatch alarms for this policy.
+### 4. Observe scaling
 
-## 5. Test scale-out and scale-in
-
-SSH to each currently running instance as `ec2-user`. Run the following on each instance to use all its vCPUs for up to ten minutes.
+SSH to each running instance as `ec2-user` and run this temporary CPU load:
 
 ```bash
 cpu_count=$(nproc)
@@ -72,26 +60,17 @@ done
 wait
 ```
 
-Check **Activity** for scaling events and **Instance management** for the instance count. Sustained high average CPU can trigger scale-out. After the load stops, watch for scale-in. Allow several minutes for metrics, alarms, and warmup. The group can stabilize below four instances because idle new instances lower the average CPU.
+Watch **Activity** for scaling events and **Instance management** for instance counts. Sustained high group CPU can trigger scale-out. After the load ends, allow several minutes for scale-in.
 
-## Optional exercise — Separate scale-out and scale-in policies
+### 5. Clean up
 
-Disable the target tracking policy while practicing step scaling on this group.
-
-1. In **CloudWatch → Alarms → Create alarm**, select **EC2 → By Auto Scaling Group → CPUUtilization** for `asg-lab`. Create a high alarm for **CPU ≥ 65%** and a low alarm for **CPU < 25%**. Use **Average**, a **1-minute** period, **2 of 2** datapoints, and **Treat missing data as missing**. Leave actions empty during alarm creation.
-2. In the ASG, open **Automatic scaling → Create dynamic scaling policy** and choose **Step scaling**. Attach the high alarm and set the action to **Add 1 capacity unit**. Create a second policy with the low alarm and **Remove 1 capacity unit**.
-3. Repeat the load test and check the **Activity** tab. The low alarm can trigger while the group is idle.
+Delete the Auto Scaling group and confirm its instances terminate. Delete the launch template and the security group if you created it for this lab.
 
 ## Points to remember
 
-- The template defines **how** to launch. The group defines **where** to launch and **how many** instances to maintain.
-- Desired capacity can change during the lab. The in-service count may temporarily differ while instances launch or terminate.
-- Health checks replace unhealthy instances to restore the current desired capacity. Scaling policies change that desired capacity.
-- Average CPU covers the whole group. Load on just one instance can be diluted by idle instances.
-- A new template version takes effect for new launches once the ASG selects that version. Use **Instance refresh** to roll it out to existing instances.
+- The launch template defines **how** each instance is built. The ASG defines **where** it runs and **how many** to maintain.
+- Desired capacity is a target. The running count can differ while instances launch or terminate.
+- The policy uses **group average CPU**. A single busy instance might have little effect in a larger group.
+- An ASG manages capacity. A load balancer distributes traffic.
 
-## 6. Clean up
-
-Delete the ASG and confirm its instances terminate. Delete the launch template and any step scaling alarms you created. Remove the security group if you created it just for this lab.
-
-[AWS launch template guide](https://docs.aws.amazon.com/autoscaling/ec2/userguide/create-launch-template.html) · [AWS target tracking guide](https://docs.aws.amazon.com/autoscaling/ec2/userguide/policy_creating.html) · [AWS step scaling guide](https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-scaling-simple-step.html)
+[AWS launch template guide](https://docs.aws.amazon.com/autoscaling/ec2/userguide/create-launch-template.html) · [AWS target tracking guide](https://docs.aws.amazon.com/autoscaling/ec2/userguide/policy_creating.html)
