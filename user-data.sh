@@ -1,8 +1,20 @@
 #!/bin/bash
+set -e
+
 dnf install -y httpd
-systemctl enable --now httpd
+
 cat > /var/www/html/index.html <<HTML
-<h1>AWS Auto Scaling Practice</h1>
-<h2>Webserver: $(hostname)</h2>
-<p>This EC2 instance was launched from an Auto Scaling Group.</p>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>AWS Auto Scaling Lab</title>
+</head>
+<body>
+  <h1>AWS Auto Scaling Lab</h1>
+  <p>Instance hostname: $(hostname)</p>
+</body>
+</html>
 HTML
+
+systemctl enable --now httpd
